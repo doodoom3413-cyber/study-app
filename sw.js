@@ -1,4 +1,4 @@
-/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 0.9.12-20261223074735 */
+/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 0.9.13-20261223111439 */
 var SHELL = "pmj-shell", VOICE = "pmj-voice", WAIT = 3000;
 var CORE = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", function (e) {
