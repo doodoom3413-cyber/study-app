@@ -2120,7 +2120,7 @@ function spotPlay(k) {
 }
 /* ---------- 앱 이름과 캐릭터 (이름은 여기 한 곳에서만 바꿔요. 빌드할 때 app_name.txt 로 덮어써요) ---------- */
 var APP_NAME = "스타라라";
-var APP_VERSION = "1.11.0"; /* AndroidManifest.xml 의 versionName 과 같게 */
+var APP_VERSION = "1.11.1"; /* AndroidManifest.xml 의 versionName 과 같게 */
 var MASCOT_NAME = APP_NAME; /* 캐릭터도 앱 이름으로 불러요 */
 /* 새 캐릭터 5개: 모두 이 앱에서 새로 그린 것. 얼굴 표정은 mFace 로 함께 써요 */
 var MASCOTS = [["star", "스타라라"], ["squirrel", "별사탕 다람쥐"], ["otter", "잠꾸러기 해달"], ["sheep", "구름 양"], ["dino", "공룡"], ["robot", "로봇"], ["whale", "고래"], ["fox", "여우"], ["octo", "문어"]];
@@ -4093,12 +4093,76 @@ window.addEventListener("focus", checkNewDay);
 
 $("ver").textContent = "v" + APP_VERSION;
 /* 앱 파일(APK)로 설치했을 때: 첫 화면까지 잘 열렸다고 앱에 알려요. 알림이 없으면 앱이 들어 있던 화면으로 되돌려요 */
-try { if (window.Android && Android.pageOk) setTimeout(function () { if ($("main").children.length && stack.length) Android.pageOk(APP_VERSION); }, 1200); } catch (e) {}
-/* 켜 둔 사이에 새 버전을 다 받았으면, 첫 화면에 있을 때만 바로 바꿔요. 아니면 다음에 켤 때 바뀌어요 */
-window.onNewApp = function () { if (stack.length <= 1 && !modalEl) Android.reload(); };
+try { if (window.Android && Android.pageOk) setTimeout(function () { if ($("main").children.length && stack.length) { Android.pageOk(APP_VERSION); localStorage.removeItem(LIVE_KEY); } }, 1200); } catch (e) {}
+/* ---------- 앱 파일(APK): 켜 둔 앱도 다시 열면 새 버전으로 ---------- */
+/* 새로 켤 때는 앱(Updater)이 받아요. 여기서는 최근 앱에서 다시 열었을 때나 인터넷이 늦게 붙었을 때 화면이 스스로 받아서,
+   첫 화면에 있을 때만 그 자리에서 바꿔요. 문제를 풀거나 놀이하는 중이면 첫 화면으로 돌아올 때까지 기다려요. */
+var LIVE_URL = window.LIVE_URL || "https://doodoom3413-cyber.github.io/study-app/starlala/app/", LIVE_SHELL = 1, LIVE_GAP = 20000, LIVE_KEY = "starlala_live";
+var liveHtml = "", liveVer = "", liveReload = false, liveAt = 0, liveBusy = false;
+function liveNewer(a, b) { a = a.split("."); b = b.split("."); for (var i = 0; i < 3; i++) if (+a[i] !== +b[i]) return +a[i] > +b[i]; return false; }
+/* 받은 파일이 목록과 똑같은지 (SHA-256) */
+function liveSha(u) {
+  var K = [], H = [], n = 2, i, j, p = function (x) { return (x - Math.floor(x)) * 4294967296 | 0; };
+  for (; K.length < 64; n++) { for (i = 2, j = 1; i * i <= n; i++) if (n % i === 0) { j = 0; break; } if (j) { if (H.length < 8) H.push(p(Math.sqrt(n))); K.push(p(Math.cbrt(n))); } }
+  var L = u.length, b = new Uint8Array(Math.ceil((L + 9) / 64) * 64), w = new Int32Array(64), r = function (x, k) { return x >>> k | x << 32 - k; }; b.set(u); b[L] = 128;
+  new DataView(b.buffer).setUint32(b.length - 4, L * 8);
+  for (j = 0; j < b.length; j += 64) {
+    var h = H.slice(), v, t;
+    for (i = 0; i < 64; i++) {
+      if (i < 16) w[i] = b[j + i * 4] << 24 | b[j + i * 4 + 1] << 16 | b[j + i * 4 + 2] << 8 | b[j + i * 4 + 3];
+      else { v = w[i - 15]; t = w[i - 2]; w[i] = w[i - 16] + (r(v, 7) ^ r(v, 18) ^ v >>> 3) + w[i - 7] + (r(t, 17) ^ r(t, 19) ^ t >>> 10); }
+      v = h[7] + (r(h[4], 6) ^ r(h[4], 11) ^ r(h[4], 25)) + (h[4] & h[5] ^ ~h[4] & h[6]) + K[i] + w[i] | 0;
+      t = (r(h[0], 2) ^ r(h[0], 13) ^ r(h[0], 22)) + (h[0] & h[1] ^ h[0] & h[2] ^ h[1] & h[2]) | 0;
+      h = [v + t | 0, h[0], h[1], h[2], h[3] + v | 0, h[4], h[5], h[6]];
+    }
+    H = H.map(function (x, k) { return x + h[k] | 0; });
+  }
+  return H.map(function (x) { return ("0000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
+}
+/* 두 번 이어서 끝까지 안 열린 버전은 여기서 다시 바꾸지 않아요 */
+function liveTries(v) { try { var t = JSON.parse(localStorage.getItem(LIVE_KEY) || "{}"); return t.v === v ? t.n : 0; } catch (e) { return 0; } }
+function liveCheck() {
+  if (!IS_APP || liveBusy || liveHtml || liveReload || Date.now() - liveAt < LIVE_GAP || !window.fetch || !window.TextDecoder) return;
+  liveBusy = true; liveAt = Date.now();
+  function end() { liveBusy = false; }
+  function get(f) { return fetch(LIVE_URL + f, { cache: "no-store", redirect: "error" }).then(function (r) { if (r.status !== 200) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Uint8Array(b); }); }
+  function text(u) { return new TextDecoder("utf-8").decode(u); }
+  get("update.txt?t=" + Date.now()).then(function (u) {
+    var l = text(u).trim().split("\n"), o = {}; if (l[l.length - 1].trim() !== "end") return;
+    l.slice(0, 4).forEach(function (x) { x = x.trim().split(" "); o[x[0]] = x; });
+    var v = o.version[1], p = o.page;
+    if (+o.shell[1] > LIVE_SHELL || !/^\d+\.\d+\.\d+$/.test(v) || !liveNewer(v, APP_VERSION) || !/^[a-z0-9-]+\.html$/.test(p[1]) || liveTries(v) >= 2) return;
+    return get(p[1] + "?v=" + p[3].slice(0, 12)).then(function (b) {
+      if (b.length !== +p[2] || liveSha(b) !== p[3]) return;
+      var h = text(b); if (h.indexOf('var APP_VERSION = "' + v + '"') < 0 || !/<\/html>\s*$/.test(h)) return;
+      liveHtml = h; liveVer = v; liveGo();
+    });
+  }).then(end, end);
+}
+function liveGo() {
+  if (!liveHtml && !liveReload) return;
+  if (stack.length > 1 || modalEl || document.querySelector(".cover:not(.hero)")) return;
+  save(); stopSpeech();
+  try { if (!document.querySelector(".cover")) sessionStorage.setItem("starlala_hero", heroPick || "-"); } catch (e) {}   /* 고른 친구는 다시 묻지 않아요 */
+  if (!liveHtml) { liveReload = false; Android.reload(); return; }
+  var h = liveHtml, n; liveHtml = "";
+  try { localStorage.setItem(LIVE_KEY, JSON.stringify({ v: liveVer, n: liveTries(liveVer) + 1 })); } catch (e) { return; }
+  for (n = setTimeout(function () {}, 0); n > 0; n--) clearTimeout(n);   /* 지금 화면이 걸어 둔 시계는 모두 멈춰요 */
+  window.liveSwapped = 1;
+  document.open(); document.write(h); document.close();
+}
+/* 앱이 새 버전을 다 받았다고 알려 줄 때. 여기서 이미 바꿨으면 다음에 켤 때 그것으로 열려요 */
+window.onNewApp = function () { if (window.liveSwapped) return; liveReload = true; liveGo(); };
+if (IS_APP) {
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "hidden") liveCheck(); });
+  window.addEventListener("focus", liveCheck); window.addEventListener("online", liveCheck);
+  setTimeout(liveCheck, 15000); setInterval(liveGo, 1000);
+}
 document.title = APP_NAME;
 go(home);
-if (mascotRandom()) chooseHero(); else hello();
+var heroKept = null; try { heroKept = sessionStorage.getItem("starlala_hero"); sessionStorage.removeItem("starlala_hero"); } catch (e) {}   /* 켜 둔 채 새 버전으로 바뀐 때 */
+if (heroKept) { if (heroKept !== "-") { heroPick = heroKept; rerender(); } }
+else if (mascotRandom()) chooseHero(); else hello();
 </script>
 </body>
 </html>
