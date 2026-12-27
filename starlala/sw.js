@@ -1,4 +1,4 @@
-/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 1.10.1-20261227113127 */
+/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 1.11.0-20261227114658 */
 var SHELL = "stl-shell", VOICE = "stl-voice", WAIT = 3000;
 var CORE = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", function (e) {
