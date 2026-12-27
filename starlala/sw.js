@@ -1,4 +1,4 @@
-/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 1.9.1-20261227052452 */
+/* 자동으로 만든 파일이에요 (make_pwa.py). 버전: 1.10.0-20261227063757 */
 var SHELL = "stl-shell", VOICE = "stl-voice", WAIT = 3000;
 var CORE = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", function (e) {
@@ -47,7 +47,7 @@ self.addEventListener("fetch", function (e) {
   var u = new URL(e.request.url), base = new URL("./", self.location.href);
   if (e.request.method !== "GET" || u.origin !== base.origin || u.pathname.indexOf(base.pathname) !== 0) return;
   var p = u.pathname.slice(base.pathname.length);
-  if (p === "version.json" || p === "sw.js" || /\.apk$/.test(p)) return;
+  if (p === "version.json" || p === "sw.js" || /^app\//.test(p) || /\.apk$/.test(p)) return;
   if (/^voice\/.+\.mp3$/.test(p)) { e.respondWith(voice(e.request)); return; }
   if (p === "" || p === "index.html") { e.respondWith(fresh(e, base.href)); return; }
   e.respondWith(fresh(e, u.origin + u.pathname));
