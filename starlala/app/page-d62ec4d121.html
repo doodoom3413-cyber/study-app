@@ -1835,7 +1835,7 @@ function dayFix(d) {
 }
 /* ---------- 앱 이름과 캐릭터 (이름은 여기 한 곳에서만 바꿔요. 빌드할 때 app_name.txt 로 덮어써요) ---------- */
 var APP_NAME = "스타라라";
-var APP_VERSION = "1.10.0"; /* AndroidManifest.xml 의 versionName 과 같게 */
+var APP_VERSION = "1.10.1"; /* AndroidManifest.xml 의 versionName 과 같게 */
 var MASCOT_NAME = APP_NAME; /* 캐릭터도 앱 이름으로 불러요 */
 /* 새 캐릭터 5개: 모두 이 앱에서 새로 그린 것. 얼굴 표정은 mFace 로 함께 써요 */
 var MASCOTS = [["star", "스타라라"], ["squirrel", "별사탕 다람쥐"], ["otter", "잠꾸러기 해달"], ["sheep", "구름 양"], ["dino", "공룡"], ["robot", "로봇"], ["whale", "고래"], ["fox", "여우"], ["octo", "문어"]];
@@ -3399,11 +3399,13 @@ function chores() {
 }
 
 /* ---------- 별은행 ---------- */
-/* 별 10개를 맡기면 10일 뒤에 1개를 더해 11개를 받아요. 통장 하나 = { id, n: 맡긴 별, plus: 이자, from: 맡긴 날, due: 찾는 날 }
-   맡긴 별은 그동안 쓸 수 없고, 10일이 지나도 더 늘지 않아요. 10일 전에 찾으면 이자 없이 맡긴 별만 돌려받아요. */
-var BANK_N = 10, BANK_PLUS = 1, BANK_DAYS = 10;
+/* 별 10개를 맡기면 5일 뒤에 1개를 더해 11개를 받아요. 통장 하나 = { id, n: 맡긴 별, plus: 이자, from: 맡긴 날, due: 찾는 날 }
+   맡긴 별은 그동안 쓸 수 없고, 5일이 지나도 더 늘지 않아요. 5일 전에 찾으면 이자 없이 맡긴 별만 돌려받아요. */
+var BANK_N = 10, BANK_PLUS = 1, BANK_DAYS = 5;
 function dayNum(t) { var p = String(t).split("-"); return Math.round(Date.UTC(+p[0], p[1] - 1, +p[2]) / 864e5); }
 function dayAfter(t, n) { return new Date((dayNum(t) + n) * 864e5).toISOString().slice(0, 10); }
+/* 10일이던 때 맡긴 별도 맡긴 날부터 5일로 세요. 찾는 날만 당기니 여러 번 해도 같아요 */
+state.bank.forEach(function (b) { if (b && /^\d{4}-\d\d-\d\d$/.test(b.from) && dayNum(b.due) - dayNum(b.from) > BANK_DAYS) b.due = dayAfter(b.from, BANK_DAYS); });
 function dayName(t) { var p = String(t).split("-"); return +p[1] + "월 " + +p[2] + "일"; }
 function bankLeft(b) { return Math.max(0, dayNum(b.due) - dayNum(today())); }
 function bankHeld() { return state.bank.reduce(function (a, b) { return a + b.n; }, 0); }
@@ -3427,7 +3429,7 @@ function bankAskPut() {
   if (state.balance < BANK_N) { speak("별을 더 모아야 해요"); toast("별이 " + (BANK_N - state.balance) + "개 더 있어야 해요"); return; }
   var once = false;   /* 빨리 두 번 눌러도 통장은 하나 */
   modal('<div class="big-emo">🏦</div><h2>별 ' + BANK_N + "개를 맡길까요?</h2><p>" + dayName(dayAfter(today(), BANK_DAYS)) + "에 별 " + (BANK_N + BANK_PLUS) + "개를 받아요.<br>그때까지 맡긴 별은 쓸 수 없어요.</p>", [
-    { label: "맡길래요", fn: function () { if (once) return; once = true; var b = bankPut(); if (!b) return; soundWin(); confetti(20); bank(); speak("별을 맡겼어요! 열흘 뒤에 만나요"); toast(dayName(b.due) + "에 별 " + (b.n + b.plus) + "개를 받아요"); } },
+    { label: "맡길래요", fn: function () { if (once) return; once = true; var b = bankPut(); if (!b) return; soundWin(); confetti(20); bank(); speak("별을 맡겼어요! 닷새 뒤에 만나요"); toast(dayName(b.due) + "에 별 " + (b.n + b.plus) + "개를 받아요"); } },
     { label: "아니요", alt: true }
   ]);
   speak("별 열 개를 맡길까요?");
