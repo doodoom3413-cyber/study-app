@@ -2120,7 +2120,7 @@ function spotPlay(k) {
 }
 /* ---------- 앱 이름과 캐릭터 (이름은 여기 한 곳에서만 바꿔요. 빌드할 때 app_name.txt 로 덮어써요) ---------- */
 var APP_NAME = "스타라라";
-var APP_VERSION = "1.11.1"; /* AndroidManifest.xml 의 versionName 과 같게 */
+var APP_VERSION = "1.12.0"; /* AndroidManifest.xml 의 versionName 과 같게 */
 var MASCOT_NAME = APP_NAME; /* 캐릭터도 앱 이름으로 불러요 */
 /* 새 캐릭터 5개: 모두 이 앱에서 새로 그린 것. 얼굴 표정은 mFace 로 함께 써요 */
 var MASCOTS = [["star", "스타라라"], ["squirrel", "별사탕 다람쥐"], ["otter", "잠꾸러기 해달"], ["sheep", "구름 양"], ["dino", "공룡"], ["robot", "로봇"], ["whale", "고래"], ["fox", "여우"], ["octo", "문어"]];
@@ -4151,12 +4151,14 @@ function liveGo() {
   window.liveSwapped = 1;
   document.open(); document.write(h); document.close();
 }
+/* 앱이 새 음성을 하나씩 받는 동안에도, 받은 것부터 바로 소리가 나게 */
+function liveClips() { try { Android.clips().split(",").forEach(function (i) { if (i) VOICE_READY[i] = 1; }); } catch (e) {} }
 /* 앱이 새 버전을 다 받았다고 알려 줄 때. 여기서 이미 바꿨으면 다음에 켤 때 그것으로 열려요 */
 window.onNewApp = function () { if (window.liveSwapped) return; liveReload = true; liveGo(); };
 if (IS_APP) {
   document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "hidden") liveCheck(); });
   window.addEventListener("focus", liveCheck); window.addEventListener("online", liveCheck);
-  setTimeout(liveCheck, 15000); setInterval(liveGo, 1000);
+  setTimeout(liveCheck, 15000); setInterval(liveGo, 1000); setInterval(liveClips, 5000);
 }
 document.title = APP_NAME;
 go(home);
