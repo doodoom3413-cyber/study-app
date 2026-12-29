@@ -298,6 +298,14 @@
 .spotbox { display: flex; flex-direction: column; align-items: center; gap: 10px; } .spotbox.side { flex-direction: row; justify-content: center; align-items: flex-start; } .spotbox.rest .spotpic > svg:first-child { opacity: .35; }
 .spotpic { position: relative; flex: none; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 3px 0 rgba(0,0,0,.12); cursor: pointer; touch-action: manipulation; } .spotpic svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .marks { pointer-events: none; }
 @media (max-width: 600px) { .spotlist { grid-template-columns: 1fr 1fr; gap: 10px; } .spotcard { font-size: 18px; } .spotcard small { font-size: 15px; } .spotbar { font-size: 18px; gap: 2px 10px; } .spotbar .chance { font-size: 16px; } }
+
+/* 놀기, 똥피하기 */
+.playgo { background: #7c6cf0; } .dodgego { background: #a8713f; } .dgsteps { display: flex; gap: 10px; width: 100%; justify-content: center; }
+.dgstep { flex: 1 1 0; min-width: 0; max-width: 170px; border: 0; border-radius: 18px; background: #fff; padding: 7px 4px; font: inherit; font-size: 20px; font-weight: 800; color: var(--ink); box-shadow: 0 4px 0 rgba(0,0,0,.1); display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.dgstep.on { background: #ffe27a; } .dgstep.lock { color: #aaa; background: #f0eef7; box-shadow: none; }
+.dodge .clawbox > svg { touch-action: none; cursor: grab; } .dodge .cbtn.grab.calm { background: #8a8fb0; } .dodge .clawpad { justify-content: space-between; max-width: 760px; } .dodge .cbtn[data-d] { width: 170px; }
+.dgPop { animation: dgPop .5s; } @keyframes dgPop { 40% { transform: scale(1.6); } }
+@media (max-width: 600px) { .dgsteps { gap: 5px; } .dgstep { font-size: min(14px, 3.4vw); padding: 7px 2px; gap: 2px; border-radius: 13px; } .dodge .cbtn[data-d] { width: 27vw; } .dodge .cbtn.grab { width: 31vw; } }
 </style>
 </head>
 <body>
@@ -2055,7 +2063,7 @@ function spotSvg(k, v) { var i = 0; return '<svg viewBox="0 0 400 300" stroke-li
 function spotLeft() { return spotDay().got.filter(function (x) { return !x; }).length; }
 function spotLine() { var n = spotLeft(); return n ? "그림 " + n + "장이 기다려요 · 한 장에 별 " + SPOT_STAR + "개" : "오늘은 다 찾았어요. 내일 또 만나요"; }
 function spots() {
-  setHeader("🔍 틀린 그림 찾기", true);
+  setHeader("🔍 틀린그림찾기", true);
   var d = spotDay(), m = $("main"), g = el("div", "spotlist"); m.innerHTML = "";
   m.appendChild(el("div", "note", spotLeft() ? "두 그림에서 다른 곳 " + SPOT_FIND + "군데를 다 찾으면 별 " + SPOT_STAR + "개를 받아요" : "🎉 오늘 그림을 다 찾았어요! 내일은 다른 곳이 바뀌어요"));
   SPOT_SCENES.forEach(function (sc, k) {
@@ -2101,7 +2109,7 @@ function spotPlay(k) {
       d.f[k].push(best);
       if (left > 1) { save(); marks(); show(); soundGood(); speak("찾았어요!"); return; }
       if (d.got[k]) return;
-      d.got[k] = 1; addStars(SPOT_STAR, "틀린 그림 찾기: " + sc[0]);   /* 찾은 것과 별을 한 번에 저장해요 */
+      d.got[k] = 1; addStars(SPOT_STAR, "틀린그림찾기: " + sc[0]);   /* 찾은 것과 별을 한 번에 저장해요 */
       marks(); show(); soundWin(); confetti(30); speak("다 찾았어요! 별 한 개를 받았어요!");
       setTimeout(function () { if (document.contains(bar) && !modalEl) done(); }, 1500); return;
     }
@@ -2118,9 +2126,219 @@ function spotPlay(k) {
   }
   marks(); show(); spotFit();
 }
+/* ---------- 똥피하기 (12-30 사용자): 다섯 단계, 하트 세 칸, 단계를 깰 때마다 하루에 한 번 별 1개 ---------- */
+/* t 버티는 시간(초), v 떨어지는 빠르기(처음), gap 똥이 나오는 사이(초), 하늘 위와 아래, 언덕, 잔디 */
+var DODGE = [
+  { t: 20, v: 235, gap: 0.80, c: ["#bfe6ff", "#eefaff", "#b9e59a", "#7cc254"] },
+  { t: 22, v: 285, gap: 0.66, c: ["#ffd9ec", "#fff4e6", "#c5e6a0", "#86c45c"] },
+  { t: 24, v: 340, gap: 0.55, c: ["#ffc79a", "#fff0c4", "#d9d27c", "#a9b04a"] },
+  { t: 26, v: 400, gap: 0.46, c: ["#b9a5ee", "#ffd3dc", "#93b98e", "#5f9467"] },
+  { t: 30, v: 465, gap: 0.39, c: ["#2f3170", "#6f62b5", "#4f7a72", "#335a55"] }
+];
+var DODGE_W = 900, DODGE_FLOOR = 540, DODGE_HP = 3, DODGE_RUN = 760, DODGE_STAR = 1, DODGE_HEART = 0.6;   /* 하트는 한 단계에 많아야 하나, 열 번에 여섯 번쯤 */
+/* 오늘의 기록: got 오늘 별을 받은 단계. open 은 날이 바뀌어도 남아요 (가 본 데까지) */
+function dodgeDay() {
+  var d = state.dodge, t = today();
+  if (!d || typeof d !== "object") d = state.dodge = { date: t, got: [], open: 1 };
+  if (d.date !== t || !(d.got instanceof Array)) { d.date = t; d.got = []; }
+  for (var i = 0; i < DODGE.length; i++) d.got[i] = d.got[i] ? 1 : 0;
+  d.open = Math.max(1, Math.min(DODGE.length, Math.floor(+d.open) || 1));
+  return d;
+}
+function dodgeStars() { return dodgeDay().got.reduce(function (a, b) { return a + b; }, 0); }
+function dodgeLine() { var n = DODGE.length - dodgeStars(); return n ? "다섯 단계 · 한 단계를 깨면 별 " + DODGE_STAR + "개" : "오늘 별은 다 받았어요. 또 해도 돼요"; }
+function heartPic(full) { return '<path d="M0 17 C-26 -3 -20 -22 -9 -22 C-3 -22 0 -17 0 -13 C0 -17 3 -22 9 -22 C20 -22 26 -3 0 17 Z" fill="' + (full ? "#ff4d6d" : "#fff") + '" fill-opacity="' + (full ? 1 : 0.55) + '" stroke="' + (full ? "#c81e45" : "#a9a6bd") + '" stroke-width="3" stroke-linejoin="round"/>' + (full ? '<path d="M-11 -13 q-4 3 -3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>' : ""); }
+/* ---------- 똥피하기 소리: 모두 앱 안에서 만들어 내요 (가락도 새로 지은 것) ---------- */
+/* 가락: 한 마디에 여덟 칸, 여덟 마디. 0 은 도, 반음마다 1, _ 는 쉼. 아래는 마디마다 낮은 음 */
+var DODGE_TUNE = "0 _ 4 7 _ 4 9 _ 7 _ 4 2 _ 4 0 _ 2 _ 5 9 _ 5 11 _ 7 _ 9 7 5 _ 2 _ 0 4 _ 7 12 _ 9 7 9 _ 5 9 _ 7 5 _ 4 _ 7 4 2 _ 5 2 0 _ 7 _ 0 _ _ _".split(" "), DODGE_BASS = [0, -3, 2, -5, 0, -7, -5, 0], DODGE_BPM = [112, 120, 130, 142, 156];
+function dodgeSound(C) {
+  var mix = C.createDynamicsCompressor(), out = C.createGain(), fx = C.createGain(), mus = null, live = [], splats = [], i = 0, next = 0, n, k, data;
+  mix.threshold.value = -16; mix.knee.value = 12; mix.ratio.value = 12; mix.attack.value = 0.002; mix.release.value = 0.12; out.gain.value = 0.62; mix.connect(out); out.connect(C.destination); fx.gain.value = 1; fx.connect(mix);
+  var noise = C.createBuffer(1, Math.floor(C.sampleRate * 0.4), C.sampleRate); data = noise.getChannelData(0); for (n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
+  function env(t, vol, len, out) { var g = C.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(out); return g; }
+  function osc(type, f0, f1, t, vol, len, out) { var o = C.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + len * 0.8); o.connect(env(t, vol, len, out)); o.start(t); o.stop(t + len + 0.02); return o; }
+  function hiss(kind, f0, f1, t, vol, len, out) { var s = C.createBufferSource(), f = C.createBiquadFilter(); s.buffer = noise; f.type = kind; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); s.connect(f); f.connect(env(t, vol, len, out)); s.start(t); s.stop(t + len + 0.02); return s; }
+  var S = {
+    /* 배경음악: 화면을 그릴 때마다 조금 앞까지만 예약해요. 그래서 멈추면 바로 그쳐요 */
+    music: function (bpm, until) {
+      var e = 30 / bpm; if (!mus) { mus = C.createGain(); mus.gain.value = 1; mus.connect(mix); next = C.currentTime + 0.06; }
+      if (next < C.currentTime) next = C.currentTime + 0.02;
+      live = live.filter(function (x) { return x.end > C.currentTime; });
+      function add(o, len) { o.end = next + len + 0.05; live.push(o); }
+      while (next < (until || C.currentTime + 0.2)) {
+        k = DODGE_TUNE[i % 64]; n = DODGE_BASS[Math.floor(i / 8) % 8];
+        if (k !== "_") add(osc("triangle", 523.25 * Math.pow(2, k / 12), 523.25 * Math.pow(2, k / 12), next, 0.085, e * 2.4, mus), e * 2.4);
+        if (i % 4 === 0) add(osc("triangle", 261.63 * Math.pow(2, n / 12), 261.63 * Math.pow(2, n / 12), next, 0.075, e * 3.2, mus), e * 3.2);
+        else if (i % 4 === 2) add(osc("triangle", 392 * Math.pow(2, n / 12), 392 * Math.pow(2, n / 12), next, 0.05, e * 1.8, mus), e * 1.8);
+        if (i % 2) add(hiss("highpass", 6000, 7000, next, 0.02, 0.05, mus), 0.05);
+        next += e; i++;
+      }
+    },
+    stop: function (rewind) {
+      if (mus) { var g = mus, t = C.currentTime; mus = null; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0, t + 0.03); live.forEach(function (o) { try { o.stop(t + 0.04); } catch (e) {} }); live = []; }
+      if (rewind) i = 0;
+    },
+    /* 철퍽: 겹치면 하나하나를 작게 하고, 한꺼번에 넷까지만 */
+    splat: function (size, at) {
+      var t = at || C.currentTime; splats = splats.filter(function (x) { return x > t; }); if (splats.length > 3) return false;
+      var v = 0.3 / Math.sqrt(splats.length + 1); splats.push(t + 0.16);
+      hiss("lowpass", 1500, 240, t, v, 0.16, fx); osc("sine", 230 / (size || 1), 75, t, v * 0.8, 0.15, fx); return true;
+    },
+    /* 아야: 톡 하고 맞은 다음 뿅 내려가는 소리 */
+    hit: function (at) { var t = at || C.currentTime; hiss("bandpass", 1800, 900, t, 0.5, 0.06, fx); osc("square", 620, 140, t + 0.02, 0.17, 0.34, fx); osc("triangle", 310, 90, t + 0.02, 0.2, 0.34, fx); },
+    /* 하트가 차오르는 소리: 위로 또로롱 */
+    heart: function (at) { var t = at || C.currentTime; [659.26, 783.99, 987.77, 1318.51].forEach(function (f, j) { osc("sine", f, f, t + j * 0.08, 0.19, j === 3 ? 0.5 : 0.2, fx); osc("sine", f * 2, f * 2, t + j * 0.08, 0.04, 0.16, fx); }); }
+  };
+  return S;
+}
+var dodgeAudio = null;
+function dodgeSnd() {   /* 시작 단추를 누를 때 처음 켜요 (태블릿은 손가락이 닿은 뒤에만 소리가 나요) */
+  try {
+    if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; audioCtx = new AC(); }
+    if (audioCtx.state === "suspended" && audioCtx.resume) { var p = audioCtx.resume(); if (p && p.catch) p.catch(function () {}); }
+    if (!dodgeAudio) dodgeAudio = dodgeSound(audioCtx);
+    return dodgeAudio;
+  } catch (e) { return null; }
+}
+function dodgePlay(k, a, b) { try { if (dodgeAudio) dodgeAudio[k](a, b); } catch (e) {} }   /* 소리가 안 되는 기기에서도 놀이는 그대로 */
+var dodgeGame = null;   /* 지금 켜져 있는 똥피하기 (시험할 때도 써요) */
+function dodge() {
+  if (!playOpen()) { stack.pop(); rerender(); playLocked(); return; }
+  setHeader("💩 똥피하기", true); babyDay();
+  var m = $("main"), D = dodgeDay(), b = state.baby; m.innerHTML = "";
+  var wrap = el("div", "claw dodge", '<div class="dgsteps"></div><div class="clawbox"><svg viewBox="0 0 ' + DODGE_W + ' 600" aria-label="똥피하기 놀이판"><defs><linearGradient id="dgSky" x1="0" y1="0" x2="0" y2="1"><stop class="dgA" offset="0"/><stop class="dgB" offset="1"/></linearGradient><clipPath id="dgClip"><rect width="' + DODGE_W + '" height="600" rx="26"/></clipPath></defs>' +
+    '<g clip-path="url(#dgClip)"><rect width="' + DODGE_W + '" height="600" fill="url(#dgSky)"/><g class="dgDeco"></g><path class="dgHill" d="M0 470 Q160 400 330 462 T640 452 T900 430 V600 H0 Z"/><rect class="dgGrass" x="0" y="' + (DODGE_FLOOR - 14) + '" width="' + DODGE_W + '" height="80"/>' +
+    '<g class="dgBack"></g><ellipse class="dgShade" cx="0" cy="' + (DODGE_FLOOR + 3) + '" rx="46" ry="9" fill="#000" opacity=".16"/><g class="dgKid"></g><g class="dgFall"></g></g>' +
+    '<g class="dgHp"></g><g class="dgTime"><rect x="620" y="22" width="258" height="26" rx="13" fill="#fff" opacity=".85"/><rect class="dgBar" x="624" y="26" width="250" height="18" rx="9" fill="#ffb020"/><text class="dgSec" x="749" y="42" text-anchor="middle" font-size="19" font-weight="800" fill="#4a3426"></text></g></svg></div>' +
+    '<div class="clawmsg" aria-live="polite"></div><div class="clawpad"><button class="cbtn" data-d="-1" aria-label="왼쪽">◀</button><button class="cbtn grab"></button><button class="cbtn" data-d="1" aria-label="오른쪽">▶</button></div>');
+  m.appendChild(wrap);
+  function q(s) { return wrap.querySelector(s); }
+  var G = { lv: 0, phase: "ready", x: 450, tx: 450, key: 0, dir: 0, flip: 1, t: 0, hp: DODGE_HP, safe: 0, next: 0, list: [], heart: 0, drag: null };
+  dodgeGame = G;
+  (function () { for (var i = 0; i < D.open; i++) if (!D.got[i]) { G.lv = i; return; } G.lv = D.open - 1; })();   /* 오늘 별을 안 받은 첫 단계부터 */
+  function msg(t) { q(".clawmsg").textContent = t; }
+  function steps() {
+    var box = q(".dgsteps"); D = dodgeDay(); box.innerHTML = "";
+    DODGE.forEach(function (x, i) {
+      var lock = i >= D.open, c = el("button", "dgstep" + (i === G.lv ? " on" : "") + (lock ? " lock" : ""), "<b>" + (i + 1) + "단계</b><span>" + (lock ? "🔒" : D.got[i] ? "⭐" : "☆") + "</span>");
+      c.disabled = lock || G.phase === "run";
+      c.addEventListener("click", function () { if (G.phase === "run" || lock) return; G.lv = i; reset(); });
+      box.appendChild(c);
+    });
+  }
+  function scene() {
+    var c = DODGE[G.lv].c, s = "", i;
+    q(".dgA").setAttribute("stop-color", c[0]); q(".dgB").setAttribute("stop-color", c[1]); q(".dgHill").setAttribute("fill", c[2]); q(".dgGrass").setAttribute("fill", c[3]);
+    if (G.lv === 4) { for (i = 0; i < 16; i++) s += '<circle cx="' + (30 + i * 197 % 860) + '" cy="' + (70 + i * 83 % 270) + '" r="' + (2 + i % 3) + '" fill="#fff6c9"/>'; s += '<path d="M470 84 a46 46 0 1 0 44 66 a38 38 0 1 1 -44 -66 Z" fill="#ffe27a"/>'; }
+    else { s = G.lv === 2 ? '<circle cx="470" cy="400" r="74" fill="#ff9f5a"/>' : G.lv === 0 ? '<circle cx="470" cy="96" r="42" fill="#ffd84d"/>' : ""; [[120, 150, 1], [330, 220, 0.8], [650, 140, 1.1], [800, 240, 0.75]].forEach(function (p) { s += '<g transform="translate(' + p[0] + " " + p[1] + ") scale(" + p[2] + ')" fill="#fff" opacity=".85"><ellipse cx="0" cy="0" rx="52" ry="20"/><circle cx="-18" cy="-12" r="20"/><circle cx="14" cy="-18" r="26"/></g>'; }); }
+    q(".dgDeco").innerHTML = s;
+  }
+  function kid() {   /* 아기별아 키우기에서 보던 모습 그대로: 자란 만큼, 직업 옷과 꾸미기도 */
+    var j = babyGrown(b) && b.job || null, md = G.phase === "win" ? "joy" : G.phase === "lose" ? "want" : G.safe > 0.6 ? "wow" : "", k = [md, G.dir ? 1 : 0, G.flip, G.phase].join();
+    if (k === G.kid) return; G.kid = k;
+    var egg = b.egg < EGG_TAPS, cls = G.phase === "win" ? "hop" : G.dir && G.phase === "run" ? "waddle" : "breathe";
+    q(".dgKid").innerHTML = '<g class="dgMove"><g transform="scale(' + 0.68 * G.flip + ' .68)">' + (egg ? eggPic(b.egg) : '<g class="bbAnim ' + cls + '">' + babyPic(babyStage(j ? 99 : b.grow), md, j, decoOn()) + "</g>") + "</g></g>";
+  }
+  function hearts(pop) { var s = ""; for (var i = 0; i < DODGE_HP; i++) s += '<g transform="translate(' + (46 + i * 58) + ' 40) scale(1.15)"><g' + (pop === i ? ' class="dgPop"' : "") + ">" + heartPic(i < G.hp) + "</g></g>"; q(".dgHp").innerHTML = s; q(".dgHp").setAttribute("aria-label", "하트 " + G.hp + "개"); }
+  function drop(kind, x, s, v) { var o = { kind: kind, x: x, y: -10, s: s, v: v, out: 0, g: document.createElementNS("http://www.w3.org/2000/svg", "g") }; o.g.innerHTML = kind === "heart" ? '<g transform="translate(0 -24)">' + heartPic(true) + "</g>" : poopPic(); q(".dgFall").appendChild(o.g); G.list.push(o); return o; }
+  function button() { var g = q(".grab"); g.textContent = G.phase === "run" ? "멈추기" : G.phase === "pause" ? "계속!" : "시작!"; g.classList.toggle("calm", G.phase === "run"); }
+  function reset() {
+    var L = DODGE[G.lv]; G.phase = "ready"; G.x = G.tx = 450; G.key = G.dir = 0; G.flip = 1; G.t = 0; G.hp = DODGE_HP; G.safe = 0; G.next = 0.7; G.list = []; G.drag = null; G.kid = "";
+    G.heart = Math.random() < DODGE_HEART ? L.t * (0.35 + Math.random() * 0.4) : 0;
+    q(".dgFall").innerHTML = q(".dgBack").innerHTML = ""; scene(); hearts(); steps(); button(); draw();
+    msg(G.lv + 1 + "단계: " + L.t + "초 동안 피해요");
+  }
+  function start() {
+    if (modalEl) return;
+    if (G.phase === "run") { pause(); return; }
+    if (G.phase !== "pause") { reset(); }
+    stopSpeech(); dodgeSnd(); if (!G.t) dodgePlay("stop", true);
+    G.phase = "run"; steps(); button(); msg(G.t ? "다시 피해요!" : "똥을 피해요!");
+  }
+  function pause() { if (G.phase !== "run") return; G.phase = "pause"; dodgePlay("stop"); G.key = G.dir = 0; G.drag = null; G.tx = G.x; button(); steps(); draw(); msg("잠깐 멈췄어요"); }
+  function step(dt) {
+    if (G.phase !== "run") return;
+    var L = DODGE[G.lv], o = G.x, k, i, p; G.t += dt; G.safe = Math.max(0, G.safe - dt); k = G.t / L.t;
+    if (G.key) { G.x += G.key * DODGE_RUN * dt; G.tx = G.x; } else G.x += Math.max(-DODGE_RUN * 1.5 * dt, Math.min(DODGE_RUN * 1.5 * dt, G.tx - G.x));
+    G.x = Math.max(46, Math.min(DODGE_W - 46, G.x)); if (G.key) G.tx = G.x;
+    i = G.x - o; G.still = Math.abs(i) < 0.6 ? (G.still || 0) + dt : 0; if (Math.abs(i) >= 0.6) { G.dir = i > 0 ? 1 : -1; G.flip = G.dir; } else if (G.still > 0.12) G.dir = 0;
+    if (G.t >= L.t) { win(); return; }
+    G.next -= dt;
+    if (G.next <= 0) {
+      G.next = L.gap * (1 - 0.15 * k) * (0.75 + Math.random() * 0.5); p = 0.8 + Math.random() * 0.4;
+      drop("poop", Math.max(40, Math.min(DODGE_W - 40, Math.random() < 0.35 ? G.x + (Math.random() - 0.5) * 130 : Math.random() * DODGE_W)), p, L.v * (1 + 0.15 * k) * (0.88 + Math.random() * 0.27));
+    }
+    if (G.heart && G.t >= G.heart && G.hp < DODGE_HP) { G.heart = 0; drop("heart", 80 + Math.random() * (DODGE_W - 160), 1.15, 190); }   /* 하트가 줄었을 때만 떨어져요 */
+    for (i = G.list.length - 1; i >= 0; i--) {
+      p = G.list[i];
+      if (p.out) { p.out += dt; if (p.out > 0.45) { p.g.remove(); G.list.splice(i, 1); } continue; }
+      p.y += p.v * dt;
+      if (Math.abs(p.x - G.x) < (p.kind === "heart" ? 62 : 24 * p.s + 24) && p.y > DODGE_FLOOR - 116 && p.y - 44 * p.s < DODGE_FLOOR - 8) {
+        if (p.kind === "heart") { p.g.remove(); G.list.splice(i, 1); if (G.hp < DODGE_HP) { G.hp++; hearts(G.hp - 1); } dodgePlay("heart"); msg("하트를 먹었어요!"); continue; }
+        if (!G.safe) { p.g.remove(); G.list.splice(i, 1); G.hp--; G.safe = 1.3; hearts(G.hp); dodgePlay("hit"); if (G.hp <= 0) { lose(); return; } msg("앗, 맞았어요! 하트가 " + G.hp + "개 남았어요"); continue; }
+      }
+      if (p.y >= DODGE_FLOOR + 6) { p.y = DODGE_FLOOR + 6; p.out = 0.01; q(".dgBack").appendChild(p.g); if (p.kind === "poop") dodgePlay("splat", p.s); }
+    }
+    draw();
+  }
+  function draw() {
+    var L = DODGE[G.lv], left = Math.max(0, L.t - G.t); kid();
+    G.list.forEach(function (p) { p.g.setAttribute("transform", "translate(" + p.x.toFixed(1) + " " + p.y.toFixed(1) + ") scale(" + (p.s * (p.out ? 1 + p.out * 0.6 : 1)).toFixed(3) + " " + (p.s * (p.out ? Math.max(0.3, 1 - p.out * 3) : 1)).toFixed(3) + ")"); if (p.out) p.g.setAttribute("opacity", Math.max(0, 1 - p.out * 2).toFixed(2)); });
+    var x = "translate(" + G.x.toFixed(1) + " " + DODGE_FLOOR + ")"; q(".dgMove").setAttribute("transform", x); q(".dgShade").setAttribute("cx", G.x.toFixed(1));
+    /* 맞은 뒤에는 흐려졌다 진해졌다 해요. 사라지지는 않고, 놀이가 끝나면 꼭 또렷해요 */
+    q(".dgKid").setAttribute("opacity", G.phase !== "lose" && G.phase !== "win" && G.safe > 0 && Math.floor(G.safe * 8) % 2 ? 0.45 : 1);
+    q(".dgBar").setAttribute("width", (250 * left / L.t).toFixed(1)); var sec = Math.ceil(left) + "초"; if (sec !== G.sec) { G.sec = sec; q(".dgSec").textContent = sec; }
+  }
+  function ended() { dodgePlay("stop", true); G.key = G.dir = 0; G.drag = null; G.safe = 0; button(); draw(); }
+  function win() {
+    G.phase = "win"; G.t = DODGE[G.lv].t; G.list.forEach(function (p) { p.g.remove(); }); G.list = []; ended();
+    var n = G.lv, d = dodgeDay(), star = !d.got[n]; if (d.open < n + 2) d.open = Math.min(DODGE.length, n + 2);
+    if (star) { d.got[n] = 1; addStars(DODGE_STAR, "똥피하기: " + (n + 1) + "단계"); } else save();   /* 별과 기록을 한 번에 저장해요 */
+    steps(); msg("🎉 " + (n + 1) + "단계를 깼어요!"); soundWin(); confetti(n === 4 ? 60 : 30); speak(n === 4 ? "정말 대단해요!" : "아주 잘했어요!");
+    var bt = [{ label: "그만하기", alt: true, fn: function () { back(); } }];
+    bt.unshift(n < 4 ? { label: n + 2 + "단계로", fn: function () { G.lv = n + 1; reset(); } } : { label: "또 하기", fn: reset });
+    wait(function () { modal('<div class="big-emo">' + (star ? "⭐" : "🎉") + "</div><h2>" + (n === 4 ? "마지막 단계까지 깼어요!" : n + 1 + "단계를 깼어요!") + "</h2><p>" + (star ? "별 " + DODGE_STAR + "개를 받았어요." : "이 단계 별은 오늘 이미 받았어요.") + "</p>", bt); });
+  }
+  function lose() {
+    G.phase = "lose"; ended(); steps(); msg("하트가 다 없어졌어요"); speak("아깝다! 다시 해 볼까요?");
+    wait(function () { modal('<div class="big-emo">💩</div><h2>아깝다! 다시 해 볼까요?</h2><p>' + (G.lv + 1) + "단계부터 다시 할 수 있어요.</p>", [{ label: "다시 하기", fn: function () { reset(); start(); } }, { label: "그만하기", alt: true, fn: function () { back(); } }]); });
+  }
+  function alive() { return dodgeGame === G && !!wrap.parentNode; }
+  function wait(fn) { var ph = G.phase; setTimeout(function () { if (alive() && !modalEl && G.phase === ph) fn(); }, 1100); }
+  G.step = step; G.start = start; G.pause = pause; G.reset = reset; G.drop = drop; G.alive = alive;
+  [].forEach.call(wrap.querySelectorAll(".cbtn[data-d]"), function (x) {
+    x.addEventListener("pointerdown", function (e) { e.preventDefault(); try { x.setPointerCapture(e.pointerId); } catch (z) {} x.classList.add("on"); if (G.phase === "run") G.key = +x.dataset.d; });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (n) { x.addEventListener(n, function () { x.classList.remove("on"); if (G.key === +x.dataset.d) { G.key = 0; G.tx = G.x; } }); });
+    x.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  });
+  /* 놀이판을 손가락이나 펜으로 끌어도 움직여요 */
+  var pad = q(".clawbox > svg");
+  pad.addEventListener("pointerdown", function (e) { if (G.phase !== "run") return; e.preventDefault(); G.drag = { id: e.pointerId, p: e.clientX, x: G.x }; try { pad.setPointerCapture(e.pointerId); } catch (z) {} });
+  pad.addEventListener("pointermove", function (e) { if (!G.drag || G.drag.id !== e.pointerId || G.phase !== "run") return; var r = pad.getBoundingClientRect(), u = Math.min(r.width / DODGE_W, r.height / 600) || 1; G.tx = Math.max(46, Math.min(DODGE_W - 46, G.drag.x + (e.clientX - G.drag.p) / u * 1.2)); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (n) { pad.addEventListener(n, function (e) { if (G.drag && G.drag.id === e.pointerId) { G.drag = null; G.tx = G.x; } }); });
+  q(".grab").addEventListener("click", start);
+  reset();
+  var last = 0;
+  (function frame(t) {
+    if (!alive()) { if (dodgeGame === G) dodgePlay("stop", true); return; }
+    var dt = last ? Math.min(0.05, (t - last) / 1000) : 0; last = t || 0; if (dt > 0) { if (modalEl) pause(); else step(dt); }
+    if (G.phase === "run") dodgePlay("music", DODGE_BPM[G.lv]);
+    if (window.requestAnimationFrame) requestAnimationFrame(frame);
+  })(0);
+}
+function dodgeKey(e, down) {
+  var top = stack[stack.length - 1]; if (!dodgeGame || !top || top[0] !== dodge || modalEl) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); var k = e.key === "ArrowLeft" ? -1 : 1; if (down) { if (dodgeGame.phase === "run") dodgeGame.key = k; } else if (dodgeGame.key === k) { dodgeGame.key = 0; dodgeGame.tx = dodgeGame.x; } }
+  else if (down && !e.repeat && e.key === " ") { e.preventDefault(); dodgeGame.start(); }
+}
+document.addEventListener("keydown", function (e) { dodgeKey(e, true); });
+document.addEventListener("keyup", function (e) { dodgeKey(e, false); });
+/* 화면을 끄거나 다른 앱으로 가면 멈춰요 */
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden" && dodgeGame && dodgeGame.alive()) dodgeGame.pause(); });
+window.addEventListener("blur", function () { if (dodgeGame && dodgeGame.alive()) dodgeGame.pause(); });
 /* ---------- 앱 이름과 캐릭터 (이름은 여기 한 곳에서만 바꿔요. 빌드할 때 app_name.txt 로 덮어써요) ---------- */
 var APP_NAME = "스타라라";
-var APP_VERSION = "1.12.0"; /* AndroidManifest.xml 의 versionName 과 같게 */
+var APP_VERSION = "1.13.0"; /* AndroidManifest.xml 의 versionName 과 같게 */
 var MASCOT_NAME = APP_NAME; /* 캐릭터도 앱 이름으로 불러요 */
 /* 새 캐릭터 5개: 모두 이 앱에서 새로 그린 것. 얼굴 표정은 mFace 로 함께 써요 */
 var MASCOTS = [["star", "스타라라"], ["squirrel", "별사탕 다람쥐"], ["otter", "잠꾸러기 해달"], ["sheep", "구름 양"], ["dino", "공룡"], ["robot", "로봇"], ["whale", "고래"], ["fox", "여우"], ["octo", "문어"]];
@@ -2508,8 +2726,8 @@ function playLocked() {
   speak("앞의 공부를 먼저 끝내요");
   modal('<div class="big-emo">🔒</div><h2>오늘의 공부를 모두 끝내면<br>더 놀 수 있어요!</h2>', [{ label: "공부하러 가기", fn: function () { goHome(); $("main").scrollTop = 0; } }]);
 }
-function playBtn(g, cls, emo, name, desc, fn, locked) {
-  if (playOpen()) { bigBtn(g, cls, emo, name, desc, fn); return; }
+function playBtn(g, cls, emo, name, desc, fn, locked, sayText) {
+  if (playOpen()) { bigBtn(g, cls, emo, name, desc, fn, sayText); return; }
   var b = el("button", "big " + cls + " shut", '<span class="emo">' + emo + "</span><span>" + name + "<small>🔒 오늘의 공부를 모두 끝내면 열려요</small></span>");
   b.addEventListener("click", function () { if (playOpen()) { rerender(); return; } (locked || playLocked)(); });
   g.appendChild(b);
@@ -2536,6 +2754,16 @@ function studyMore() {
   m.appendChild(g);
 }
 
+/* ---------- 놀기: 인형뽑기, 틀린그림찾기, 똥피하기 ---------- */
+function playRoom() {
+  if (!playOpen()) { stack.pop(); rerender(); playLocked(); return; }
+  setHeader("🎮 놀기", true);
+  var m = $("main"), g = el("div", "grid"), cl = clawLeft(); m.innerHTML = "";
+  playBtn(g, "clawgo", "🧸", "인형뽑기", cl ? "인형도 뽑고 아기별아 밥도 뽑아요 · 오늘\u00a0" + cl + "번" : "오늘은 다 했어요. 내일 또 만나요", function () { go(claw); }, clawLocked);
+  playBtn(g, "spotgo", "🔍", "틀린그림찾기", spotLine(), function () { go(spots); });
+  playBtn(g, "dodgego", "💩", "똥피하기", dodgeLine(), function () { go(dodge); }, null, "화살표로 움직이고, 빨간 단추를 눌러요");
+  m.appendChild(g);
+}
 /* ---------- 인형뽑기 ---------- */
 /* 오늘의 공부를 모두 끝낸 날만 열려요. 한 번에 별 하나, 하루에 다섯 번까지 */
 var CLAW_MAX = 5, CLAW_COST = 1;
@@ -3078,6 +3306,10 @@ function jobs() {
 }
 function messPic() { return '<g stroke-width="3" stroke-linejoin="round"><path d="M-44 0 L-38 -16 H20 L14 0 Z" fill="#5aa9e6" stroke="#3b86c0"/><path d="M-32 -16 L-34 -30 H18 L20 -16 Z" fill="#ffcf3d" stroke="#d79a1a"/><path d="M-18 -30 L-6 -52 L34 -38 L22 -16 Z" fill="#ef6a6a" stroke="#c94444"/><path d="M-4 -44 L28 -33" stroke="#fff"/><path d="M26 -2 L52 -20" stroke="#4cc38a" stroke-width="8" stroke-linecap="round"/><circle cx="44" cy="-36" r="9" fill="#ff9fc4" stroke="#e0608f"/></g>'; }
 function poopPic() { return '<path d="M-26 0 Q-40 -2 -34 -16 Q-32 -24 -22 -24 Q-26 -38 -10 -40 Q-10 -52 6 -58 Q4 -46 14 -40 Q26 -34 20 -24 Q34 -24 34 -12 Q36 0 22 0 Z" fill="#a8713f" stroke="#7d4f26" stroke-width="3"/><circle cx="-9" cy="-18" r="3.5" fill="#3b2412"/><circle cx="9" cy="-18" r="3.5" fill="#3b2412"/><path d="M-6 -10 q6 6 12 0" stroke="#3b2412" stroke-width="2.5" fill="none" stroke-linecap="round"/>'; }
+function eggPic(k) {   /* k: 알을 두드린 수. 똥 피하기에서도 써요 */
+  var cr = k >= 7 ? '<path d="M-58 -96 l18 -16 l16 20 l18 -22 l18 22 l18 -20 l26 18" stroke="#b98a4e" stroke-width="5" fill="none" stroke-linejoin="round"/>' : k >= 4 ? '<path d="M-10 -114 l16 18 l-14 16" stroke="#b98a4e" stroke-width="5" fill="none" stroke-linejoin="round"/>' : "";
+  return '<g class="egg"><path d="M0 -196 C58 -196 82 -112 82 -76 C82 -26 46 0 0 0 C-46 0 -82 -26 -82 -76 C-82 -112 -58 -196 0 -196 Z" fill="#fff6dc" stroke="#e6c88c" stroke-width="5"/><g fill="#8fd3ff"><circle cx="-34" cy="-130" r="13"/><circle cx="36" cy="-60" r="16"/></g><g fill="#ffb3cf"><circle cx="34" cy="-140" r="11"/><circle cx="-40" cy="-46" r="14"/></g><circle cx="-2" cy="-88" r="10" fill="#ffd84d"/>' + cr + "</g>";
+}
 var babyGame = null;   /* 지금 켜져 있는 화면 (시험할 때도 써요) */
 function baby() {
   setHeader("👶 아기별아 키우기", true);
@@ -3103,10 +3335,6 @@ function baby() {
   /* 걸어가는 도중이면 지금 보이는 자리 (목적지로 튀지 않게) */
   function nowX() { var t = window.getComputedStyle ? getComputedStyle(q(".bbBody")).transform : "", k = /^matrix\(([^)]+)\)/.exec(t || ""), x = k ? parseFloat(k[1].split(",")[4]) : NaN; return isNaN(x) ? G.x : Math.round(x); }
   function home0() { G.x = nowX(); G.act = ""; G.face = ""; G.dur = G.x === 450 ? 0 : 0.35; G.x = 450; G.flip = 1; }   /* 돌볼 때는 가운데로 */
-  function eggPic() {
-    var k = b.egg, cr = k >= 7 ? '<path d="M-58 -96 l18 -16 l16 20 l18 -22 l18 22 l18 -20 l26 18" stroke="#b98a4e" stroke-width="5" fill="none" stroke-linejoin="round"/>' : k >= 4 ? '<path d="M-10 -114 l16 18 l-14 16" stroke="#b98a4e" stroke-width="5" fill="none" stroke-linejoin="round"/>' : "";
-    return '<g class="egg"><path d="M0 -196 C58 -196 82 -112 82 -76 C82 -26 46 0 0 0 C-46 0 -82 -26 -82 -76 C-82 -112 -58 -196 0 -196 Z" fill="#fff6dc" stroke="#e6c88c" stroke-width="5"/><g fill="#8fd3ff"><circle cx="-34" cy="-130" r="13"/><circle cx="36" cy="-60" r="16"/></g><g fill="#ffb3cf"><circle cx="34" cy="-140" r="11"/><circle cx="-40" cy="-46" r="14"/></g><circle cx="-2" cy="-88" r="10" fill="#ffd84d"/>' + cr + "</g>";
-  }
   function draw() {
     var egg = b.egg < EGG_TAPS, st = babyStage(b.grow); body();
     G.poops = d.poops; q(".bbPoops").innerHTML = ""; for (var i = 0; i < d.poops; i++) q(".bbPoops").innerHTML += '<g class="poop" transform="translate(' + (i ? 690 : 214) + ' 440) scale(1.15)">' + (atSchool(b) ? messPic() : poopPic()) + "</g>";
@@ -3130,7 +3358,7 @@ function baby() {
     if (say + (hat || "") !== G.say) { G.say = say + (hat || ""); var tx = hat ? 62 : 0; bb.innerHTML = say ? '<g class="zzz"><path transform="translate(' + tx + ' 0)" d="M-14 -24 L0 0 L14 -24 Z" fill="#fff" stroke="#e0a63a" stroke-width="4" stroke-linejoin="round"/><rect x="' + -wd + '" y="-84" width="' + wd * 2 + '" height="62" rx="28" fill="#fff" stroke="#e0a63a" stroke-width="4"/><path transform="translate(' + tx + ' 0)" d="M-12 -26 L0 -5 L12 -26 Z" fill="#fff"/><text x="0" y="-40" font-size="38" font-weight="800" text-anchor="middle" fill="#4a3426">' + say + "</text></g>" : ""; }
     var cls = md === "joy" ? "hop" : md === "sick" ? "cough" : G.act || "breathe", key = [egg ? "egg" + b.egg : babyStage(b.grow), md, cls, G.flip, j ? j.k + j.step : "", JSON.stringify(dc)].join();
     if (key === G.drawn) return; G.drawn = key;
-    q(".bbPic").innerHTML = egg ? eggPic() : '<g transform="scale(' + G.flip + ' 1)"><g class="bbAnim ' + cls + '">' + babyPic(babyStage(j ? 99 : b.grow), md, j, dc) + "</g></g>";
+    q(".bbPic").innerHTML = egg ? eggPic(b.egg) : '<g transform="scale(' + G.flip + ' 1)"><g class="bbAnim ' + cls + '">' + babyPic(babyStage(j ? 99 : b.grow), md, j, dc) + "</g></g>";
   }
   /* 가만히 있을 때: 표정이 바뀌고, 크면서 움직임이 늘어요 (갓난아기는 꼼지락, 기는 아기는 기어 다니고, 그다음은 걷고 뛰고 춤춰요) */
   function idle() {
@@ -3369,12 +3597,11 @@ function home() {
   m.appendChild(planBox());
   m.appendChild(el("h3", "sec", "🎒 더 놀기"));
 
-  var g = el("div", "grid"), cl = clawLeft();
+  var g = el("div", "grid");
   playBtn(g, "more", "📚", "공부 더하기", "국어, 사회, 과학, 인기 퀴즈, 수학, 추리, 보스", function () { go(studyMore); });
-  playBtn(g, "clawgo", "🧸", "인형뽑기", cl ? "인형도 뽑고 아기별아 밥도 뽑아요 · 오늘\u00a0" + cl + "번" : "오늘은 다 했어요. 내일 또 만나요", function () { go(claw); }, clawLocked);
+  playBtn(g, "playgo", "🎮", "놀기", "인형뽑기, 틀린그림찾기, 똥피하기", function () { go(playRoom); }, null, "심심해요. 같이 놀아요!");
   var bn = babyNeed(); playBtn(g, "babygo", "👶", "아기별아 키우기", bn === "egg" ? "알을 톡톡, 누가 나올까요?" : bn === "med" ? "아파요 🤒 약을 주세요" : bn ? "아기별아가 기다려요" : trainLeft(state.baby, babyDay()) ? "오늘 훈련이 기다려요" : babyGrown(state.baby) && state.baby.job ? (state.baby.job.step > 2 ? "꿈을 이뤘어요! 🏆" : "오늘 훈련 끝! 내일 또 만나요") : babyGrown(state.baby) ? "오늘 돌보기 끝! 내일 또 만나요" : "오늘 돌보기 끝! 내일 더 자라요", function () { go(baby); });
   if (SHOW_CHORES) playBtn(g, "chore", "🧹", "집안일 별", "하고 나서 부모님께 확인받아요", function () { go(chores); });
-  playBtn(g, "spotgo", "🔍", "틀린 그림 찾기", spotLine(), function () { go(spots); });
   playBtn(g, "bank", "🏦", "별은행", bankLine(), function () { go(bank); });
   if (SHOW_STICKERS) playBtn(g, "sticker", "🎖️", "칭찬 스티커", "별 " + STARS_PER_STICKER + "개 모을 때마다 하나씩", function () { go(stickers); });
   m.appendChild(g);
@@ -3862,7 +4089,7 @@ function parent() {
 
   sec("📅 오늘 (" + d.date + ")");
   m.appendChild(el("div", "pinfo",
-    "놀이로 받은 별: " + d.quizStars + " / 하루 " + state.quizCap + "개<br>틀린 그림 찾기로 받은 별: " + (SPOT_SCENES.length - spotLeft()) + " / 하루 " + SPOT_SCENES.length + "개<br>" +
+    "놀이로 받은 별: " + d.quizStars + " / 하루 " + state.quizCap + "개<br>틀린그림찾기로 받은 별: " + (SPOT_SCENES.length - spotLeft()) + " / 하루 " + SPOT_SCENES.length + "개<br>똥피하기로 받은 별: " + dodgeStars() + " / 하루 " + DODGE.length + "개<br>" +
     "오늘의 공부: 국어·사회·과학 " + (d.missions.mix ? "✅" : "⬜") + " 인기 퀴즈 " + (d.missions.pop ? "✅" : "⬜") + " 추리 " + (d.missions.mystery ? "✅" : "⬜") + "<br>" +
     "수학 100점 도전: " + (d.mathPerfect ? "✅ 100점 " + esc(d.mathPerfectAt || "") : d.mathDone ? "✅ 끝 (" + d.mathScore + "점)" : "⬜ 아직") + "<br>" +
     "보스: " + (d.boss ? "✅ " + esc(d.bossAt || "") : "⬜ 아직") + "<br>" +
@@ -4083,7 +4310,7 @@ var shownDay = today();
 function checkNewDay() {
   if (today() === shownDay || modalEl) return;
   var top = stack[stack.length - 1];
-  if (!top || [home, studyMore, subject, chores, baby, bank, jobs, spots, spotPlay].indexOf(top[0]) < 0 || (top[0] === baby && babyGame && babyGame.busy)) return;
+  if (!top || [home, studyMore, subject, chores, baby, bank, jobs, spots, spotPlay, dodge, playRoom].indexOf(top[0]) < 0 || (top[0] === dodge && dodgeGame && dodgeGame.phase !== "ready") || (top[0] === baby && babyGame && babyGame.busy)) return;
   shownDay = today();
   if (!playOpen() && top[0] !== home && !(top[0] === subject && top[1] && top[1].only)) goHome(); else rerender();   /* 새날에는 더 놀기가 다시 잠겨요 */
 }
